@@ -39,6 +39,8 @@ COMMANDS = {
     "slice": ("slice.py", "slice STL/3MF to G-code with an installed PrusaSlicer, SuperSlicer, OrcaSlicer or Bambu Studio"),
     "send": ("send_print.py", "upload G-code to OctoPrint, PrusaLink, Moonraker (Klipper) or a Bambu printer on the LAN; --start prints"),
     "parts": ("std_parts.py", "standard parts as STEP: ISO screws (optionally threaded), nuts, washers, bearings, gears, GT2 pulleys, MGN rails, servos, NEMA 17, 2020 extrusion"),
+    "jewelry": ("jewelry.py", "faceted stones as STEP and the names of cuts, stones and metals; bands, claws, bezels and halos to import in model.py"),
+    "render": ("render.py", "realistic picture of a model (polished metal, refracting stones, studio light), from the photo's camera or any view; needs Blender"),
     "urdf": ("urdf_export.py", "robot description (URDF, SDF or MuJoCo MJCF + meshes) from a coloured STEP assembly, with joints and exact inertia"),
 }
 

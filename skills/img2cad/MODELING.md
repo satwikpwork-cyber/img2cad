@@ -153,11 +153,38 @@ It fits orthographic and perspective cameras and keeps perspective only when it 
 | Organic body (animals, handles, streamlined shapes) | `loft` through `Ellipse`/`Circle` sections on offset planes; add parts with `fuse` | `examples/fish` |
 | Animal with legs, jointed or limbed shapes | lofted body + `segment` cones between measured joints + rotated ball joints + ellipsoid head | `examples/standing-horse` |
 | Buildings, roofs, tiered structures | `Box` storeys + ruled `loft` through squares/rectangles for hipped roofs and battered bases | `examples/pagoda` |
+| Ring, pendant head, set stones | `from jewelry import ...`: see "Jewelry" below | (none yet) |
 | Bent tube, rail, or cable | Path in `BuildLine` + profile sketch → `sweep` | (none yet) |
 | Thin flat parts (fins, ribs, blades) | `Polygon` on the matching plane → `extrude(amount=t/2, both=True)` | `examples/fish` |
 | Quick blocky stand-in | Scaled `Sphere`/`Cylinder` primitives; fuse them (a `Compound` needs `allow_multiple_solids`) | `benchmark/cases/visual-pose-dog` |
 | Lattice, truss, tower | Lofted frustum shell, then cut triangular X-brace windows through its faces (one solid, no strut fusing) | `examples/falcon9-pad` |
 | Two or more views (front/side/top, or photos with fitted cameras) | `img2cad hull` → visual-hull blockout from the silhouettes; declare hollows that open toward a camera as `cavities` (opening mask + depth), then carve the rest | (tool; see SKILL.md) |
+
+## Jewelry
+
+`scripts/jewelry.py` has the parts that are slow to get right by hand. Read each function's docstring for its sizes.
+
+![Stones and a halo head built with jewelry.py and drawn by img2cad render](../../docs/jewelry.png)
+
+```python
+from build123d import Compound
+from jewelry import cathedral_band, claw_head, gem, metal, on_ring, outline, set_stone
+
+def build_model():
+    stone = gem("round", 6.5)                                          # girdle at z = 0, table up
+    head = set_stone(claw_head(outline("round", 6.5), depth=3.6), stone)  # cuts the exact seat: touching, no overlap
+    seat = on_ring(12.6)                                               # ring axis Z, stone toward -Y, girdle 12.6 from the axis
+    ring = cathedral_band(16.5, top=11.0, width=2.2).fuse(seat * head)
+    placed = seat * stone
+    placed.label, placed.color = stone.label, stone.color              # moving a shape drops both
+    return Compound(children=[metal(ring, "18k yellow gold", "ring"), placed], label="solitaire")
+```
+
+- **Stones:** `gem(cut, length, width, stone=...)`; change `table`, `crown`, `pavilion` when the photo shows it. A heart, or a cut from a library you have: `gem_from_mesh`.
+- **Settings:** `claw_head` (basket, or bent `u` wires), `bezel`, `halo`. **Bands:** `band` (d, court, flat; width and thickness can be functions of the angle, see `between`), `cathedral_band` (shoulders with an opening). `engraving` returns letters to cut.
+- **Scale:** a photo has none. Ask for the ring size or one measured length; otherwise say the bore is assumed.
+- **Labels name the material** ("sapphire, square"), and `img2cad render` reads them. Render with `--reference photo.png` and compare *shapes* there: the shine comes from the renderer, not from the CAD.
+- **Look before you trust `is_valid`:** when surfaces only graze each other, the kernel may return an empty, filled-in or unmeshable result and still call it valid. Check the solid count and volume after each cut, avoid cutting a comfort-fit bore with a cylinder that only touches it, and change a wire size slightly when a face goes missing. *(photo test: two rings)*
 
 ## Category checklists
 
@@ -165,6 +192,7 @@ Use these to fill the plan's `detail_inventory`. Each list covers what usually m
 
 - **Mechanical part / drawing:** every dimension and callout on the drawing, hole count and positions (check them in the drawing's hole table: `img2cad drawing`), chamfers and fillets, counterbores and countersinks, threads (modelled as plain bores unless asked), datum faces.
 - **Container / tableware:** wall thickness, rim shape (rolled, flat, lipped), foot ring, handle attachment points and cross-section, inner colour or glaze, liquid level, spout.
+- **Jewelry:** stone cut, size ratio and facet pattern, claw count, position and shape, gallery and rails, opening under the shoulders, how the band tapers and its cross-section (inside edge too), bezel lip and steps, engraving (measure its angle through the camera), metal colour, scale (assumed or given).
 - **Vehicle / machine:** wheel count, diameter and track width, axle positions, ground clearance, body panel breaks, windows, lights, mirrors, the side that faces the camera versus the hidden side.
 - **Animal / creature:** body plan (four legs, two legs, wings, none), leg joints and their bend direction, head-to-body ratio, eyes (colour and position), ears, tail, markings (trace and project them).
 - **Character / figurine:** head-to-height ratio, eye spacing and size, mouth shape, hair or headwear silhouette, hands, base or stand, every painted marking (trace them; don't hand-place).
