@@ -36,6 +36,7 @@ SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 from jewelry_materials import find_material  # noqa: E402
 from printcheck import triangle_geometry, weld  # noqa: E402
+from render import triangles  # noqa: E402
 
 
 _MESHES: dict[tuple, tuple] = {}
@@ -44,8 +45,8 @@ _MESHES: dict[tuple, tuple] = {}
 def mesh(part, tolerance: float = 0.005) -> tuple[np.ndarray, np.ndarray]:
     key = id(part), tolerance
     if key not in _MESHES:
-        vertices, triangles = part.tessellate(tolerance, 0.15)
-        _MESHES[key] = part, weld(np.array([tuple(v) for v in vertices])[np.array(triangles)].reshape(-1, 3))  # keeps the part, so its id stays its own
+        vertices, _, faces = triangles(part, tolerance, 0.15)  # warns about a face too small to mesh and goes on
+        _MESHES[key] = part, weld(vertices.astype(float)[faces].reshape(-1, 3))  # keeps the part, so its id stays its own
     return _MESHES[key][1]
 
 
