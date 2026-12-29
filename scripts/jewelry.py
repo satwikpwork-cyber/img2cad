@@ -537,6 +537,70 @@ def claw_head(points: np.ndarray, claws: Sequence[float] = (45, 135, 225, 315), 
     raise failure
 
 
+def stone_section(stone, azimuth: float) -> tuple[float, Callable[[float], float]]:
+    """(girdle radius, crown height at a distance from the axis) of a stone from `gem`, in the plane at `azimuth` degrees.
+
+    Read from the stone's own facets, so claws and seats follow the stone that is really there.
+    """
+    from build123d import Axis
+
+    a = math.radians(azimuth)
+    away = (math.cos(a), math.sin(a), 0.0)
+    girdle = max(abs(point.X * away[0] + point.Y * away[1]) for point, _ in stone.find_intersection_points(Axis((0, 0, 0), away))
+                 if point.X * away[0] + point.Y * away[1] > 0)
+
+    def crown(distance: float) -> float:
+        hits = stone.find_intersection_points(Axis((distance * away[0], distance * away[1], 0.0), (0, 0, 1)))
+        return max((point.Z for point, _ in hits), default=0.0)
+
+    return girdle, crown
+
+
+def prong(stone, azimuth: float, wire_d: float = 0.5, depth: float = 1.5, cover: float = 0.16, lean: float = 0.18, tip: float = 0.92,
+          foot: float | None = None):
+    """One claw made for `stone` (from `gem`, girdle at z = 0): (post, tip), two solids that share a flat joint at the girdle.
+
+    The round post stands `lean` * wire_d outside the girdle's edge and runs `depth` below it. Above the girdle the claw bends
+    inward and lies on the stone's own crown, ending `cover` mm inside the edge; `tip` is its end's size as a share of wire_d.
+    `foot` widens the post toward its lower end. Fuse the two for one metal, or keep them apart for white tips on a yellow post.
+    Cut the seat afterwards with `set_stone`: it takes only what the stone needs.
+    """
+    from build123d import Align, Box, Cone, Cylinder, Plane, Pos, Rot, Sphere
+
+    if not (wire_d > 0 and depth > 0 and 0 <= cover and 0.4 <= tip <= 1.2):
+        raise ValueError("need positive wire_d and depth, cover >= 0 and tip from 0.4 to 1.2")
+    edge, crown = stone_section(stone, azimuth)
+    if cover > 0.6 * edge:
+        raise ValueError(f"a claw that covers {cover:g} mm hides most of a stone {2 * edge:g} mm wide")
+    r, end_r = wire_d / 2, tip * wire_d / 2
+    foot_r = (foot or wire_d) / 2
+    start = np.array([edge + lean * wire_d, 0.0])  # (distance from the axis, height)
+    inside = edge - cover
+    slope = max(0.0, (crown(max(inside - 0.1 * edge, 0.0)) - crown(inside)) / (0.1 * edge))
+    lift = 0.62 * end_r * math.sqrt(1 + slope ** 2)  # most of the end stays above the facet it rests on
+    end = np.array([inside + 0.35 * end_r, crown(inside) + lift])
+    low = Align.CENTER, Align.CENTER, Align.MIN
+    taper = lambda r0, r1, height: Cone(r0, r1, height, align=low) if abs(r0 - r1) > 1e-9 else Cylinder(r0, height, align=low)  # noqa: E731
+    post = Pos(start[0], 0, -depth) * taper(foot_r, r, depth)
+    along = end - start
+    length = float(np.linalg.norm(along))
+    # The cone that touches both balls, so the claw has no step.
+    lean_in = (r - end_r) / length
+    if abs(lean_in) >= 0.95:
+        raise ValueError("the claw is too thick for this cover; make it thinner or reach further over the stone")
+    side = math.sqrt(1 - lean_in ** 2)
+    direction = along / length
+    p, q = start + direction * r * lean_in, end + direction * end_r * lean_in
+    plane = Plane(origin=(p[0], 0, p[1]), x_dir=(0, 1, 0), z_dir=(direction[0], 0, direction[1]))
+    bridge = plane * taper(r * side, end_r * side, float(np.linalg.norm(q - p)))
+    balls = [Pos(point[0], 0, point[1]) * Rot(17, 31, 40) * Sphere(radius) for point, radius in ((start, r), (end, end_r))]
+    bent = _fuse([bridge, *balls])
+    size = 20 * wire_d
+    bent = bent - Pos(start[0], 0, 0) * Box(size, size, size, align=(Align.CENTER, Align.CENTER, Align.MAX))
+    turn = Rot(0, 0, azimuth)
+    return turn * post, turn * bent.solids()[0]
+
+
 def bezel(points: np.ndarray, wall: float = 0.6, above: float = 0.5, below: float = 1.5, corner: float = 0.4,
           rim: float = 0.25, lip: float = 0.10, slope: float = 0.0):
     """A solid collar round the outline `points`, in the stone frame, with a window over the stone.

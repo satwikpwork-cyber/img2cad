@@ -7,6 +7,10 @@ All notable changes. Versions follow `VERSION`; plugin manifests carry the same 
 - **Jewelry.** `scripts/jewelry.py` adds stones with real facets (round, oval, cushion, pear, marquise, trillion, emerald, asscher, square, baguette, princess), claw heads, bezels, halos, bands, cathedral shoulders and engraving, for `from jewelry import ...` in a model. `img2cad jewelry` writes one stone as STEP, also from JewelCraft's 17 cuts (`--library jewelcraft`, GPL-3.0-or-later, in their own folder) or your own facet table.
 - **Reading a jewelry photo first.** `img2cad analyze` finds the outline, curves, stones, claws or bezel, finger hole and engraving in a photo, draws them on it and writes their measurements. `--model` lays the CAD's edges over them and reports the distance per element.
 - **Realistic pictures.** `img2cad render` draws a model with Blender Cycles: polished metal, stones that refract, disperse and absorb light, and a photo studio. With `IMAGE_FRAME` and `--reference` it uses the photo's camera and writes the photo and the render side by side.
+- **Fitting to a photo, element by element.** `img2cad fit` moves the chosen parameters until every stone, claw, bar and band edge lies where the photo shows it, and reports the distance of each. The model names its elements in a `landmarks()` function, so no CAD is built while fitting.
+- **Claws made for the stone.** `prong` in `scripts/jewelry.py` reads the stone's own facets (`stone_section`) and lays the claw on them, as a post and a tip that can be two metals.
+- **Casting check.** `img2cad castcheck` tests a labelled STEP: watertight, one casting, stone overlap, stones held, stone spacing, metal thickness, shank and room under the stones. Limits are options.
+- **Rhino files.** `img2cad rhino` writes .3dm with trimmed NURBS solids, names, colours and a layer per metal. A part that would not be a valid closed solid stops it.
 
 ## 0.17.0
 

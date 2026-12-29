@@ -41,6 +41,9 @@ COMMANDS = {
     "parts": ("std_parts.py", "standard parts as STEP: ISO screws (optionally threaded), nuts, washers, bearings, gears, GT2 pulleys, MGN rails, servos, NEMA 17, 2020 extrusion"),
     "analyze": ("photo_features.py", "find contours, curves and jewelry elements (stones, claws, bezel, finger hole, engraving) in a photo, and check a model against them; needs OpenCV"),
     "jewelry": ("jewelry.py", "faceted stones as STEP and the names of cuts, stones and metals; bands, claws, bezels and halos to import in model.py"),
+    "fit": ("fit_photo.py", "fit a model's parameters to a photo element by element (each stone, claw, bar, edge) and report how far each still is"),
+    "castcheck": ("castcheck.py", "can this jewelry be cast and set: watertight, one casting, stones held and clear of metal, thinnest metal, shank"),
+    "rhino": ("rhino_export.py", "Rhino file (.3dm) with trimmed NURBS solids, not a mesh, from a STEP or model.py; needs rhino3dm"),
     "render": ("render.py", "realistic picture of a model (polished metal, refracting stones, studio light), from the photo's camera or any view; needs Blender"),
     "urdf": ("urdf_export.py", "robot description (URDF, SDF or MuJoCo MJCF + meshes) from a coloured STEP assembly, with joints and exact inertia"),
 }

@@ -25,6 +25,8 @@ dependencies = [
 render = ["bpy>=4.2"]
 # OpenCV for `img2cad analyze` (contours, curves and jewelry elements in a photo).
 analyze = ["opencv-python-headless>=4.8"]
+# openNURBS for `img2cad rhino` (.3dm files with real NURBS solids).
+rhino = ["rhino3dm>=9"]
 # Learned segmentation for `img2cad mask --sam` (large: pulls in PyTorch).
 sam = ["sam2>=1.1", "torch>=2.3", "huggingface_hub>=0.23"]
 

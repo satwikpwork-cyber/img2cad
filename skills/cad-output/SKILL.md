@@ -1,6 +1,6 @@
 ---
 name: cad-output
-description: Turn a finished STEP model into deliverables - interactive 3D view, realistic renders, GLB/STL/3MF meshes, a dimensioned engineering drawing (SVG/DXF/PDF), a 3D-printability report, slicing and sending to a printer, CNC/sheet-metal DFM checks with flat blanks, standard parts (screws, bearings, gears, pulleys, rails, servos, motors, extrusion) and URDF/SDF/MJCF for robots. Use after img2cad produced a model, or for any STEP the user supplies.
+description: Turn a finished STEP model into deliverables - interactive 3D view, realistic renders, GLB/STL/3MF meshes, Rhino .3dm files with NURBS solids, a jewelry casting check, a dimensioned engineering drawing (SVG/DXF/PDF), a 3D-printability report, slicing and sending to a printer, CNC/sheet-metal DFM checks with flat blanks, standard parts (screws, bearings, gears, pulleys, rails, servos, motors, extrusion) and URDF/SDF/MJCF for robots. Use after img2cad produced a model, or for any STEP the user supplies.
 ---
 
 # cad-output — view, export, draw, and print-check a CAD model
@@ -37,6 +37,15 @@ def build_model():
 `img2cad params model.py [--set NAME=VALUE ...]` does the same from the shell. Shortcuts: `1`–`4` views, `M` measure, `S` section, `W` wireframe, `F` fit, `Tab` hide panels, `Esc` clear.
 
 The viewer shows STEP, GLB, STL and 3MF with part colours. Use the standard views (Front from −Y, Right from +X, Top from +Z, Iso), the part list (click to select, toggle visibility), **Measure** (pick two points; reports distance and ΔX/ΔY/ΔZ in model mm), **Section** along X/Y/Z, wireframe, and screenshot. Through MCP, `img2cad_show` returns the same URL.
+
+## Rhino and jewelry casting
+
+```sh
+img2cad rhino model.step --out model.3dm         # trimmed NURBS solids for Rhino / MatrixGold; needs pip install "img2cad[rhino]"
+img2cad castcheck ring.step --bore 16.5          # exit code 1 when a check fails; limits are options (--help)
+```
+
+`castcheck` reads which part is metal or stone from the labels. Report its warnings, and that its limits are common published ones: the caster's own come first.
 
 ## Export meshes
 
