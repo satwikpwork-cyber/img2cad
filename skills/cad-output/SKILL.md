@@ -1,6 +1,6 @@
 ---
 name: cad-output
-description: Turn a finished STEP model into deliverables - interactive 3D view, GLB/STL/3MF meshes, a dimensioned engineering drawing (SVG/DXF/PDF), a 3D-printability report, slicing and sending to a printer, CNC/sheet-metal DFM checks with flat blanks, standard parts (screws, bearings, gears, pulleys, rails, servos, motors, extrusion) and URDF/SDF/MJCF for robots. Use after img2cad produced a model, or for any STEP the user supplies.
+description: Turn a finished STEP model into deliverables - interactive 3D view, realistic renders, GLB/STL/3MF meshes, a dimensioned engineering drawing (SVG/DXF/PDF), a 3D-printability report, slicing and sending to a printer, CNC/sheet-metal DFM checks with flat blanks, standard parts (screws, bearings, gears, pulleys, rails, servos, motors, extrusion) and URDF/SDF/MJCF for robots. Use after img2cad produced a model, or for any STEP the user supplies.
 ---
 
 # cad-output — view, export, draw, and print-check a CAD model
@@ -53,6 +53,15 @@ img2cad export model.step out/ --formats glb,stl,3mf [--tolerance 0.05]
 | STL | one uncoloured mesh, mm | tools that only read STL |
 
 The tessellation tolerance defaults to 1/2000 of the model diagonal (at least 0.01 mm).
+
+## Realistic picture
+
+```sh
+img2cad render model.py --reference photo.png --out ring.png      # the photo's camera (IMAGE_FRAME); also writes ring_compare.png
+img2cad render model.step --view 0.4,-1,0.6 --out ring.png        # any camera
+```
+
+Uses Blender Cycles on the CPU (`pip install "img2cad[render]"`, or a `blender` program with `--blender`). Materials come from part labels such as "platinum band" or "ruby, oval"; `--material "PART=18k rose gold"` overrides one, `img2cad jewelry list` lists the names, and other parts are drawn as smooth plastic in their CAD colour. Start with `--scale 0.4 --samples 48`, finish with the defaults. `--studio grey` adds a table and a shadow. Tell the user that shine and sparkle exist only in the picture, not in the STEP.
 
 ## Engineering drawing
 

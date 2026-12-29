@@ -20,6 +20,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Blender as a Python module for `img2cad render` (each wheel fits one Python version; a Blender program works too).
+render = ["bpy>=4.2"]
 # Learned segmentation for `img2cad mask --sam` (large: pulls in PyTorch).
 sam = ["sam2>=1.1", "torch>=2.3", "huggingface_hub>=0.23"]
 

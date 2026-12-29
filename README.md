@@ -116,6 +116,8 @@ python3 -m venv .venv-cad && .venv-cad/bin/pip install -r requirements-cad.lock 
 | `send x.gcode --printer octoprint --host …` | upload to OctoPrint, PrusaLink, Moonraker (Klipper) or Bambu LAN; `--start` prints |
 | `dfm model.step --process cnc\|sheet` | CNC (3, 3+2, 5-axis): setups with tool access, corners, radii, holes, threads · sheet: thickness, bends, flat pattern DXF (any bend axes, holes included) |
 | `parts make screw --size M3 --length 12` | ISO screws (real threads with `--threads`), nuts, washers, bearings, spur/helical gears, GT2 pulleys, MGN rails, servos, NEMA 17, 2020 extrusion |
+| `jewelry gem --cut oval --length 8 --stone emerald` | faceted stones as B-rep (11 cuts), plus bands, cathedral shoulders, claws, bezels, halos and engraving to import in `model.py` |
+| `render model.py --reference photo.png --out x.png` | realistic picture: polished metal, refracting stones, studio light, from the photo's own camera beside the photo (needs Blender: `pip install "img2cad[render]"`) |
 | `urdf model.step --out robot/` | URDF, SDF or MuJoCo MJCF; revolute and prismatic joints guessed with limits, axis-aligned frames, hull collisions, a material per part, exact inertia |
 | `mcp` · `doctor` · `version` | MCP server (stdio) · environment check · version |
 
