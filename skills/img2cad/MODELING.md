@@ -166,6 +166,14 @@ It fits orthographic and perspective cameras and keeps perspective only when it 
 
 ![Stones and a halo head built with jewelry.py and drawn by img2cad render](../../docs/jewelry.png)
 
+**Read the photo first.** `img2cad analyze ring.png --out seen/` finds the outline, stones, claws or bezel, finger hole and engraving, and numbers every other curve. Then:
+
+1. Look at `elements.png` and the crops. The rules can miss or misname things; correct them from what you see. Name the curves you need from `curves.png` (`--name "C54=opening, lower edge"`).
+2. Fit the camera and sizes to those pixels (`img2cad camera`, or least squares on the points in `features.json`). A round rim, both edges of the bore and the stone together pin it down.
+3. Build, then run `analyze` again with `--model model.py`. `model_on_photo.png` shows the CAD's edges (blue) over the seen contours (orange); fix the element with the largest distance first, and only then render.
+
+An outline can include a shadow, and generated photos are not true perspective: when two elements disagree by a few pixels, say so instead of bending the model.
+
 ```python
 from build123d import Compound
 from jewelry import cathedral_band, claw_head, gem, metal, on_ring, outline, set_stone
@@ -180,7 +188,7 @@ def build_model():
     return Compound(children=[metal(ring, "18k yellow gold", "ring"), placed], label="solitaire")
 ```
 
-- **Stones:** `gem(cut, length, width, stone=...)`; change `table`, `crown`, `pavilion` when the photo shows it. A heart, or a cut from a library you have: `gem_from_mesh`.
+- **Stones:** `gem(cut, length, width, stone=...)`; change `table`, `crown`, `pavilion` when the photo shows it. `gem_from_mesh(JEWELCRAFT_GEMS, "round", 6.5)` takes one of JewelCraft's 17 cuts (also heart, radiant, octagon; GPL file) or your own table. Render both and keep the one whose facets look like the photo.
 - **Settings:** `claw_head` (basket, or bent `u` wires), `bezel`, `halo`. **Bands:** `band` (d, court, flat; width and thickness can be functions of the angle, see `between`), `cathedral_band` (shoulders with an opening). `engraving` returns letters to cut.
 - **Scale:** a photo has none. Ask for the ring size or one measured length; otherwise say the bore is assumed.
 - **Labels name the material** ("sapphire, square"), and `img2cad render` reads them. Render with `--reference photo.png` and compare *shapes* there: the shine comes from the renderer, not from the CAD.

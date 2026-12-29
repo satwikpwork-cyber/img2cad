@@ -4,7 +4,8 @@ All notable changes. Versions follow `VERSION`; plugin manifests carry the same 
 
 ## Unreleased
 
-- **Jewelry.** `scripts/jewelry.py` adds stones with real facets (round, oval, cushion, pear, marquise, trillion, emerald, asscher, square, baguette, princess), claw heads, bezels, halos, bands, cathedral shoulders and engraving, for `from jewelry import ...` in a model. `img2cad jewelry` writes one stone as STEP, also from your own facet table (`--library`).
+- **Jewelry.** `scripts/jewelry.py` adds stones with real facets (round, oval, cushion, pear, marquise, trillion, emerald, asscher, square, baguette, princess), claw heads, bezels, halos, bands, cathedral shoulders and engraving, for `from jewelry import ...` in a model. `img2cad jewelry` writes one stone as STEP, also from JewelCraft's 17 cuts (`--library jewelcraft`, GPL-3.0-or-later, in their own folder) or your own facet table.
+- **Reading a jewelry photo first.** `img2cad analyze` finds the outline, curves, stones, claws or bezel, finger hole and engraving in a photo, draws them on it and writes their measurements. `--model` lays the CAD's edges over them and reports the distance per element.
 - **Realistic pictures.** `img2cad render` draws a model with Blender Cycles: polished metal, stones that refract, disperse and absorb light, and a photo studio. With `IMAGE_FRAME` and `--reference` it uses the photo's camera and writes the photo and the render side by side.
 
 ## 0.17.0

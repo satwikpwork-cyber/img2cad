@@ -121,6 +121,18 @@ class CadJewelryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "no cut"):
                 jewelry.gem_from_mesh(path, "heart", 8)
 
+    def test_jewelcraft_cuts_load_as_stones(self) -> None:
+        for cut in ("round", "heart", "square"):
+            stone = jewelry.gem_from_mesh(jewelry.JEWELCRAFT_GEMS, cut, 6)
+            self.assertTrue(stone.is_valid and abs(stone.bounding_box().size.X - 6) < 0.01, cut)
+
+    def test_narrow_shoulders_keep_the_rail_and_the_width(self) -> None:
+        width = lambda a: jewelry.between(a, 13, 50, 1.25, 2.6)  # noqa: E731
+        body = jewelry.cathedral_band(16.5, 11.75, width=width, thickness=1.67, rail=0.65, start=56, end=13, pinch=0.15, foot=0.89,
+                                      arm=lambda a: jewelry.between(a, 13, 25, 0.95, 2.3))
+        self.assertEqual((body.is_valid, len(body.solids())), (True, 1))
+        self.assertAlmostEqual(body.bounding_box().size.Z, 2.6, delta=0.03)
+
     def test_settings_hold_the_stone_without_overlap(self) -> None:
         for name, cut, setting in (("basket", "oval", {}), ("u", "round", {"style": "u"}), ("u outside", "round", {"style": "u", "bow": 1.38, "sag": 0.5})):
             stone = jewelry.gem(cut, 6)
