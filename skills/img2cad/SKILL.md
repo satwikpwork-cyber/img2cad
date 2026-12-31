@@ -48,6 +48,7 @@ Read the project `README.md` for product boundaries. The benchmark runner is a c
    - make a subject mask with `img2cad mask` (polygons, ellipses, colour seeds; `--auto --box x0,y0,x1,y1` for a busy background, no install; or `--sam --point x,y` when SAM 2 is installed) for `--reference-mask`, or pass `--reference-mask auto` to let the runner build one;
    - with two or more views (front/side/top, or photos from any angle each with an `img2cad camera` fit in one shared model frame), start from `img2cad hull views.json --out hull/`. It intersects the silhouettes into a blockout (`model_hull.py`) that contains the object. Hollows that open toward a camera (a cup's inside, a pocket) are invisible to silhouettes: declare them as `cavities` (the opening's mask in that view plus an estimated `depth`), and carve whatever else no view shows;
    - fill the `detail_inventory` from the category checklists in `MODELING.md`;
+   - for rings and other jewelry, start with `img2cad analyze` ("Jewelry" in `MODELING.md`);
    - trace painted or high-contrast details with `img2cad trace`;
    - project them with `img2cad_lib.projected_decal`.
 

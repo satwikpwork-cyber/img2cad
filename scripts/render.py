@@ -37,7 +37,7 @@ sys.path.insert(0, str(SCRIPTS))
 from cli_args import join_negative_option_values, parse_view  # noqa: E402
 from jewelry_materials import find_material  # noqa: E402
 
-FINISH = {"mirror": 0.03, "polished": 0.09, "satin": 0.28, "matte": 0.45}
+FINISH = {"mirror": 0.03, "polished": 0.09, "soft": 0.17, "satin": 0.28, "matte": 0.45}
 
 # Softboxes and dark cards round the object: (azimuth from, to, elevation from, to, brightness), degrees,
 # azimuth 0 toward the camera and growing to its right. Dark cards give polished metal and facets contrast.
@@ -46,9 +46,9 @@ STUDIOS = {
     "white": {"background": (255, 255, 255), "floor": False, "base": 0.55, "below": 0.70, "soft": 9, "boxes": [
         (15, 70, 15, 65, 3.0), (150, 215, 20, 70, 2.8), (255, 300, 5, 50, 2.6), (0, 360, 74, 90, 2.4),
         (78, 128, -14, 42, 0.04), (220, 252, -14, 45, 0.04), (308, 350, -10, 32, 0.08)]},
-    "grey": {"background": (196, 196, 198), "floor": True, "base": 0.50, "below": 0.45, "soft": 20, "boxes": [
-        (300, 60, 14, 74, 1.5), (62, 122, -5, 62, 1.7), (238, 298, -5, 62, 1.7), (0, 360, 66, 90, 1.9),
-        (128, 172, -10, 58, 0.22), (188, 232, -10, 58, 0.22)]},
+    "grey": {"background": (196, 196, 198), "floor": True, "base": 0.40, "below": 0.40, "soft": 24, "boxes": [
+        (300, 60, 14, 74, 1.1), (62, 122, -5, 62, 1.0), (238, 298, -5, 62, 1.0), (135, 225, 24, 90, 1.9), (0, 360, 70, 90, 1.8),
+        (112, 156, -20, 16, 0.10), (204, 248, -20, 16, 0.10)]},
 }
 
 
@@ -145,11 +145,11 @@ def photo_camera(frame) -> dict[str, Any]:
 
 
 def scene_up(camera: dict[str, Any], given=None) -> np.ndarray:
-    """Which way is up in the room: the model axis closest to the camera's up."""
+    """Which way is up in the room: the model axis closest to the camera's up, among those that keep the camera above the floor."""
     if given:
         return np.array(given, dtype=float) / np.linalg.norm(given)
     axes = np.vstack([np.eye(3), -np.eye(3)])
-    return axes[np.argmax(axes @ camera["up"])]
+    return axes[np.argmax(axes @ camera["up"] - 2 * (axes @ camera["toward"] < -0.1))]
 
 
 def environment(studio: dict[str, Any], camera: dict[str, Any], up: np.ndarray, rows: int = 256) -> np.ndarray:

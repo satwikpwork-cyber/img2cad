@@ -7,8 +7,9 @@ name = "img2cad"
 dynamic = ["version"]
 description = "Turn images, sketches and drawings into editable, coloured CAD (STEP/GLB/STL/3MF) with an agent workflow."
 readme = "README.md"
-license = "MIT"
-license-files = ["LICENSE"]
+# MIT, except scripts/jewelcraft_gems (JewelCraft's gem cuts, GPL-3.0-or-later).
+license = "MIT AND GPL-3.0-or-later"
+license-files = ["LICENSE", "scripts/jewelcraft_gems/LICENSE"]
 requires-python = ">=3.10,<3.14"
 authors = [{ name = "YUI-TIEN" }]
 keywords = ["cad", "image-to-cad", "build123d", "step", "agents"]
@@ -22,6 +23,10 @@ dependencies = [
 [project.optional-dependencies]
 # Blender as a Python module for `img2cad render` (each wheel fits one Python version; a Blender program works too).
 render = ["bpy>=4.2"]
+# OpenCV for `img2cad analyze` (contours, curves and jewelry elements in a photo).
+analyze = ["opencv-python-headless>=4.8"]
+# openNURBS for `img2cad rhino` (.3dm files with real NURBS solids).
+rhino = ["rhino3dm>=9"]
 # Learned segmentation for `img2cad mask --sam` (large: pulls in PyTorch).
 sam = ["sam2>=1.1", "torch>=2.3", "huggingface_hub>=0.23"]
 
@@ -40,7 +45,7 @@ packages = ["img2cad"]
 package-dir = { "img2cad" = "scripts" }
 
 [tool.setuptools.package-data]
-img2cad = ["viewer.html", "vendor/three/*", "vendor/three/**/*"]
+img2cad = ["viewer.html", "vendor/three/*", "vendor/three/**/*", "jewelcraft_gems/*"]
 
 [tool.setuptools.dynamic]
 version = { file = "VERSION" }

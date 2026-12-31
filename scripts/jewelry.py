@@ -17,7 +17,7 @@ Conventions
 Stones are convex polyhedra: every facet is one flat B-rep face, computed as an intersection of half
 spaces. Proportions are typical textbook values (table 56 %, crown 34.5 deg, pavilion 40.8 deg for a
 round brilliant), not a grading model: change `table`, `crown` and `pavilion` to match a photo.
-`gem_from_mesh` builds a stone from your own facet table (JSON with vertices and faces per cut).
+`gem_from_mesh` builds a stone from a facet table: JewelCraft's 17 cuts (`JEWELCRAFT_GEMS`, a GPL file) or your own.
 """
 
 from __future__ import annotations
@@ -34,6 +34,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from jewelry_materials import GEMS, METALS  # noqa: E402
 
+JEWELCRAFT_GEMS = Path(__file__).resolve().parent / "jewelcraft_gems" / "gem_meshes.json"  # GPL-3.0-or-later, see its NOTICE.md
 BRILLIANT = ("round", "oval", "cushion", "pear", "marquise", "trillion")
 STEP = ("emerald", "asscher", "square", "baguette")
 CUTS = (*BRILLIANT, *STEP, "princess")
@@ -293,8 +294,9 @@ def gem_from_mesh(path: str | Path, cut: str, length: float, width: float | None
     """A stone from a facet table on disk: JSON `{cut: {"v": [[x, y, z], ...], "f": [[i, j, k, ...], ...]}}`.
 
     Reads the format of JewelCraft-style gem libraries. The table is scaled to `length` x `width`
-    (depth follows the width), with z = 0 kept as the girdle. The file is read, never bundled:
-    check its licence before you share it.
+    (depth follows the width), with z = 0 kept as the girdle. `JEWELCRAFT_GEMS` is the table that comes with
+    img2cad: asscher, baguette, cushion, emerald, flanders, heart, marquise, octagon, oval, pear, princess,
+    radiant, round, square, triangle, trilliant and trillion, by JewelCraft (GPL-3.0-or-later).
     """
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     names = {name.lower(): name for name in data}
@@ -453,7 +455,7 @@ def soften(shape, edges, radius: float):
 
 def claw_head(points: np.ndarray, claws: Sequence[float] = (45, 135, 225, 315), wire_d: float = 0.9, tip_d: float | None = None,
               depth: float = 3.0, crown: float = 0.5, base: float = 0.45, style: str = "basket", rails: Sequence[float] = (0.45,),
-              bow: float = 0.80, sag: float = 1.0):
+              bow: float = 0.80, sag: float = 1.0, over: float = 0.45):
     """Claws that hold a stone with the girdle outline `points` (from `outline`), in the stone frame.
 
     `claws` are azimuths in degrees. Each claw is a round wire that rises from `depth` below the girdle
@@ -462,6 +464,7 @@ def claw_head(points: np.ndarray, claws: Sequence[float] = (45, 135, 225, 315), 
     2k and 2k+1 are one bent wire, tied by one rail across the pairs. Its middle hangs `sag` * `depth` below
     the girdle and `bow` times as far out as the straight line between the claws: the defaults pass under the
     stone, bow 1.4 and sag 0.5 run round the outside of the girdle, where the shoulders can meet it.
+    `over` moves the tips in over the stone, in wire radii: 0 puts them right above the girdle, less than 0 outside it.
     Cut the stone's seat afterwards with `set_stone`.
     """
     from build123d import Pos, Rot, Sphere
@@ -477,8 +480,8 @@ def claw_head(points: np.ndarray, claws: Sequence[float] = (45, 135, 225, 315), 
         edge = outline_point(points, azimuth)
         length = np.linalg.norm(edge)
         out = edge / length
-        reach = length + 0.35 * r
-        tip = out * (length - 0.45 * r)
+        reach = length + max(0.35, -over) * r
+        tip = out * (length - over * r)
         side = [(*tip, crown), (*(out * (reach + 0.05 * r)), -0.25 * crown), (*(out * reach * 0.965), -0.30 * depth)]
         paths.append((out, length, side))
         tips.append((*tip, crown))
@@ -514,7 +517,7 @@ def claw_head(points: np.ndarray, claws: Sequence[float] = (45, 135, 225, 315), 
             for high in (0.05, 0.25, 0.40):  # a thick wire needs the widest bend there is room for
                 for along in (0.3, 0.5, 0.7):
                     for low in (0.60, 0.72, 0.85):
-                        half = [[side[0], (*(out * (length + 0.35 * r)), -high * hang), (*((1 - along) * p + along * foot), -low * hang)]
+                        half = [[side[0], (*(out * (length + max(0.35, -over) * r)), -high * hang), (*((1 - along) * p + along * foot), -low * hang)]
                                 for side, out, length, p in ((side1, out1, len1, p1), (side2, out2, len2, p2))]
                         path = [*half[0], (*foot, -hang), *half[1][::-1]]
                         choices.append((_bend_radius(path), path))
@@ -532,6 +535,70 @@ def claw_head(points: np.ndarray, claws: Sequence[float] = (45, 135, 225, 315), 
         except ValueError as error:
             failure = error
     raise failure
+
+
+def stone_section(stone, azimuth: float) -> tuple[float, Callable[[float], float]]:
+    """(girdle radius, crown height at a distance from the axis) of a stone from `gem`, in the plane at `azimuth` degrees.
+
+    Read from the stone's own facets, so claws and seats follow the stone that is really there.
+    """
+    from build123d import Axis
+
+    a = math.radians(azimuth)
+    away = (math.cos(a), math.sin(a), 0.0)
+    girdle = max(abs(point.X * away[0] + point.Y * away[1]) for point, _ in stone.find_intersection_points(Axis((0, 0, 0), away))
+                 if point.X * away[0] + point.Y * away[1] > 0)
+
+    def crown(distance: float) -> float:
+        hits = stone.find_intersection_points(Axis((distance * away[0], distance * away[1], 0.0), (0, 0, 1)))
+        return max((point.Z for point, _ in hits), default=0.0)
+
+    return girdle, crown
+
+
+def prong(stone, azimuth: float, wire_d: float = 0.5, depth: float = 1.5, cover: float = 0.16, lean: float = 0.18, tip: float = 0.92,
+          foot: float | None = None):
+    """One claw made for `stone` (from `gem`, girdle at z = 0): (post, tip), two solids that share a flat joint at the girdle.
+
+    The round post stands `lean` * wire_d outside the girdle's edge and runs `depth` below it. Above the girdle the claw bends
+    inward and lies on the stone's own crown, ending `cover` mm inside the edge; `tip` is its end's size as a share of wire_d.
+    `foot` widens the post toward its lower end. Fuse the two for one metal, or keep them apart for white tips on a yellow post.
+    Cut the seat afterwards with `set_stone`: it takes only what the stone needs.
+    """
+    from build123d import Align, Box, Cone, Cylinder, Plane, Pos, Rot, Sphere
+
+    if not (wire_d > 0 and depth > 0 and 0 <= cover and 0.4 <= tip <= 1.2):
+        raise ValueError("need positive wire_d and depth, cover >= 0 and tip from 0.4 to 1.2")
+    edge, crown = stone_section(stone, azimuth)
+    if cover > 0.6 * edge:
+        raise ValueError(f"a claw that covers {cover:g} mm hides most of a stone {2 * edge:g} mm wide")
+    r, end_r = wire_d / 2, tip * wire_d / 2
+    foot_r = (foot or wire_d) / 2
+    start = np.array([edge + lean * wire_d, 0.0])  # (distance from the axis, height)
+    inside = edge - cover
+    slope = max(0.0, (crown(max(inside - 0.1 * edge, 0.0)) - crown(inside)) / (0.1 * edge))
+    lift = 0.62 * end_r * math.sqrt(1 + slope ** 2)  # most of the end stays above the facet it rests on
+    end = np.array([inside + 0.35 * end_r, crown(inside) + lift])
+    low = Align.CENTER, Align.CENTER, Align.MIN
+    taper = lambda r0, r1, height: Cone(r0, r1, height, align=low) if abs(r0 - r1) > 1e-9 else Cylinder(r0, height, align=low)  # noqa: E731
+    post = Pos(start[0], 0, -depth) * taper(foot_r, r, depth)
+    along = end - start
+    length = float(np.linalg.norm(along))
+    # The cone that touches both balls, so the claw has no step.
+    lean_in = (r - end_r) / length
+    if abs(lean_in) >= 0.95:
+        raise ValueError("the claw is too thick for this cover; make it thinner or reach further over the stone")
+    side = math.sqrt(1 - lean_in ** 2)
+    direction = along / length
+    p, q = start + direction * r * lean_in, end + direction * end_r * lean_in
+    plane = Plane(origin=(p[0], 0, p[1]), x_dir=(0, 1, 0), z_dir=(direction[0], 0, direction[1]))
+    bridge = plane * taper(r * side, end_r * side, float(np.linalg.norm(q - p)))
+    balls = [Pos(point[0], 0, point[1]) * Rot(17, 31, 40) * Sphere(radius) for point, radius in ((start, r), (end, end_r))]
+    bent = _fuse([bridge, *balls])
+    size = 20 * wire_d
+    bent = bent - Pos(start[0], 0, 0) * Box(size, size, size, align=(Align.CENTER, Align.CENTER, Align.MAX))
+    turn = Rot(0, 0, azimuth)
+    return turn * post, turn * bent.solids()[0]
 
 
 def bezel(points: np.ndarray, wall: float = 0.6, above: float = 0.5, below: float = 1.5, corner: float = 0.4,
@@ -643,11 +710,11 @@ def between(angle: float, start: float, end: float, at_start: float, at_end: flo
 
 
 def _band_section(angle: float, inner: float, thickness: float, half_width: float, profile: str, pinch: float = 0.0,
-                  bulge: float | None = None):
+                  bulge: float | None = None, foot: float = 0.72):
     """Closed section face in the half plane `angle` degrees round from the stone (x = radius, y = ring axis).
 
     `pinch` (0 to 1) draws the dome in toward a narrow crest and leaves the foot at full width; `bulge` is how
-    far a comfort-fit section swells toward the finger (default: a tenth of the thickness).
+    far a comfort-fit section swells toward the finger (default: a tenth of the thickness), and `foot` the share of the width that lies on the finger side.
     """
     from build123d import BuildLine, BuildSketch, Line, Plane, Spline, ThreePointArc, make_face
 
@@ -662,12 +729,14 @@ def _band_section(angle: float, inner: float, thickness: float, half_width: floa
                 for p, q in zip(corners, corners[1:] + corners[:1]):
                     Line(p, q)
             else:
-                foot = 0.72 * b
+                foot = foot * b
                 crest = {"d": 0.56, "court": 0.50}[profile] * thickness  # height of the dome above the widest point
                 wide = outer - crest
                 dome = [(wide + crest * math.cos(p), b * math.sin(p) * (1 - pinch * min(1.0, 1.25 * math.cos(p))))
-                        for p in (math.radians(v) for v in (75, 38, 0, -38, -75))]
-                Spline((inner, foot), *dome, (inner, -foot), tangents=((0.6, 1), (-0.6, 1)))
+                        for p in (math.radians(v) for v in range(90, -91, -15))]
+                # Below the widest point the edges round off to the foot. Close points keep the curve inside the stated width.
+                edge = [(wide - (wide - inner) * math.sin(p), foot + (b - foot) * math.cos(p)) for p in (math.radians(v) for v in (90, 68, 45, 22))]
+                Spline(*edge, *dome, *[(r, -z) for r, z in edge[::-1]])
                 if profile == "court":  # comfort fit: the inside bulges toward the finger
                     ThreePointArc((inner, -foot), (inner - (0.10 * thickness if bulge is None else bulge), 0), (inner, foot))
                 else:
@@ -703,21 +772,21 @@ def band(bore: float, width: Law = 2.2, thickness: Law = 1.7, profile: str = "d"
     return body if profile == "court" else body.cut(Cylinder(bore / 2, 100))
 
 
-def cathedral_band(bore: float, top: float, width: Law = 2.2, thickness: float = 1.6, rail: float = 1.0, arm: float = 0.85,
-                   start: float = 60, end: float = 16, pinch: float = 0.65, profile: str = "court"):
+def cathedral_band(bore: float, top: float, width: Law = 2.2, thickness: float = 1.6, rail: float = 1.0, arm: Law = 0.85,
+                   start: float = 60, end: float = 16, pinch: float = 0.65, profile: str = "court", foot: float = 0.72):
     """A band whose shoulders climb to the head and leave an opening above the finger rail.
 
     The shoulders start rising `start` degrees from the stone and end `end` degrees from it, `top` from the
-    ring axis, `arm` thick and drawn in to a crest by `pinch` (0 to 1). Under them runs the plain band, `rail`
-    thick. Between -`end` and `end` only the rail is left, so the head must reach the ends of the shoulders.
+    ring axis, `arm` thick (a number, or a function of the angle: more thickness closes the opening sooner) and drawn in to a crest by `pinch` (0 to 1). Under them runs the plain band, `rail`
+    thick; `foot` is how much of the width lies on the finger side (less makes the edges rounder). Between -`end` and `end` only the rail is left, so the head must reach the ends of the shoulders.
     """
     from build123d import Cylinder, Edge, Face, Vector, Wire, extrude, loft
 
     if profile not in ("d", "court"):
         raise ValueError("profile must be 'd' or 'court'")
-    if not (0 < end < start < 180 and top > bore / 2 + rail + arm):
-        raise ValueError("need 0 < end < start < 180 and top above the rail plus the arm thickness")
     at = lambda law, angle: law(angle) if callable(law) else law  # noqa: E731
+    if not (0 < end < start < 180 and top > bore / 2 + rail + at(arm, end)):
+        raise ValueError("need 0 < end < start < 180 and top above the rail plus the arm thickness")
     overlap = 0.0 if profile == "court" else 0.12
     inner = bore / 2 + (0.10 * thickness if profile == "court" else 0.0) - overlap
 
@@ -725,12 +794,12 @@ def cathedral_band(bore: float, top: float, width: Law = 2.2, thickness: float =
         return between(angle, end, start, top, bore / 2 + thickness)
 
     def half(side: int):
-        return loft([_band_section(side * angle, inner, outer(angle) - inner, at(width, angle) / 2, profile, between(angle, end, start, pinch, 0.0), 0.10 * thickness)
+        return loft([_band_section(side * angle, inner, outer(angle) - inner, at(width, angle) / 2, profile, between(angle, end, start, pinch, 0.0), 0.10 * thickness, foot)
                      for angle in np.concatenate([np.linspace(0, start, 13), np.linspace(start, 180, 13)[1:]])])
 
     body = half(1).fuse(half(-1))
     floor = bore / 2 + rail
-    closing = next(a for a in np.arange(end, start, 0.05) if outer(a) - arm <= floor)  # where the opening runs out
+    closing = next(a for a in np.arange(end, start, 0.05) if outer(a) - at(arm, a) <= floor)  # where the opening runs out
     if closing <= end + 1:
         raise ValueError("no room for an opening: raise top, or thin the rail or the arm")
 
@@ -740,11 +809,16 @@ def cathedral_band(bore: float, top: float, width: Law = 2.2, thickness: float =
 
     beyond = top + 3
     for side in (1, -1):
-        under = [place(outer(a) - arm, side * a) for a in np.linspace(end, closing, 12)]
+        under = [place(outer(a) - at(arm, a), side * a) for a in np.linspace(end, closing, 12)]
         edge = Face(Wire([Edge.make_line(place(floor, 0), place(beyond, 0)), Edge.make_line(place(beyond, 0), place(beyond, side * end)),
                           Edge.make_line(place(beyond, side * end), under[0]), Edge.make_spline(under),
                           Edge.make_three_point_arc(under[-1], place(floor, side * closing / 2), place(floor, 0))]))
         body = body.cut(extrude(edge, amount=40, dir=(0, 0, 1)))
+    full = at(width, start)
+    if at(width, end) < 0.98 * full:  # narrowed shoulders: the rail under them still runs through at the band's width
+        turns = np.linspace(-start, start, 25)
+        rail_part = loft([_band_section(a, inner + 0.04, rail + overlap - 0.06, 0.97 * full / 2, profile, bulge=0.10 * thickness, foot=foot) for a in turns])
+        body = _fuse([body, rail_part])
     return body if profile == "court" else body.cut(Cylinder(bore / 2, 100))
 
 
@@ -789,7 +863,7 @@ def main() -> int:
     make.add_argument("--length", type=float, required=True, help="mm")
     make.add_argument("--width", type=float, help="mm (default: typical for the cut)")
     make.add_argument("--stone", default="diamond", help=", ".join(GEMS))
-    make.add_argument("--library", type=Path, help="JSON facet table to take the cut from instead (see gem_from_mesh)")
+    make.add_argument("--library", type=Path, help="take the cut from a facet table instead: jewelcraft (included, GPL), or your own JSON file")
     make.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
     if args.command == "list":
@@ -797,6 +871,8 @@ def main() -> int:
         return 0
     from build123d import export_step
 
+    if args.library and str(args.library) == "jewelcraft":
+        args.library = JEWELCRAFT_GEMS
     try:
         stone = gem_from_mesh(args.library, args.cut, args.length, args.width, args.stone) if args.library else gem(args.cut, args.length, args.width, args.stone)
     except (KeyError, ValueError, OSError) as error:

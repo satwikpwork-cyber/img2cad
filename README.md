@@ -116,7 +116,11 @@ python3 -m venv .venv-cad && .venv-cad/bin/pip install -r requirements-cad.lock 
 | `send x.gcode --printer octoprint --host …` | upload to OctoPrint, PrusaLink, Moonraker (Klipper) or Bambu LAN; `--start` prints |
 | `dfm model.step --process cnc\|sheet` | CNC (3, 3+2, 5-axis): setups with tool access, corners, radii, holes, threads · sheet: thickness, bends, flat pattern DXF (any bend axes, holes included) |
 | `parts make screw --size M3 --length 12` | ISO screws (real threads with `--threads`), nuts, washers, bearings, spur/helical gears, GT2 pulleys, MGN rails, servos, NEMA 17, 2020 extrusion |
+| `analyze ring.png --out seen/` | read a jewelry photo before modelling: contours, curves, and the stones, claws, bezel, finger hole and engraving they form, drawn on the photo; `--model model.py` then measures how far the CAD lies from them (needs OpenCV: `pip install "img2cad[analyze]"`) |
 | `jewelry gem --cut oval --length 8 --stone emerald` | faceted stones as B-rep (11 cuts), plus bands, cathedral shoulders, claws, bezels, halos and engraving to import in `model.py` |
+| `fit model.py --targets seen.json --params "CLAW_*" --photo ring.png --out fitted.py` | fits the model's parameters to the photo element by element (each stone, claw, bar, band edge) and reports the distance of each in pixels |
+| `castcheck ring.step --bore 16.5` | can it be cast and set: watertight, one casting, stones held and clear of the metal, stone spacing, thinnest metal, shank |
+| `rhino ring.step --out ring.3dm` | Rhino / MatrixGold file with trimmed NURBS solids (not a mesh), each checked with openNURBS (needs rhino3dm: `pip install "img2cad[rhino]"`) |
 | `render model.py --reference photo.png --out x.png` | realistic picture: polished metal, refracting stones, studio light, from the photo's own camera beside the photo (needs Blender: `pip install "img2cad[render]"`) |
 | `urdf model.step --out robot/` | URDF, SDF or MuJoCo MJCF; revolute and prismatic joints guessed with limits, axis-aligned frames, hull collisions, a material per part, exact inertia |
 | `mcp` · `doctor` · `version` | MCP server (stdio) · environment check · version |
@@ -151,4 +155,4 @@ Text-to-CAD tools start from words; mesh generators give you triangles. img2cad 
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE), except `scripts/jewelcraft_gems/`: gem cuts from [JewelCraft](https://github.com/mrachinskiy/jewelcraft) by Mikhail Rachinskiy, under [GPL-3.0-or-later](scripts/jewelcraft_gems/LICENSE). Passing on a copy that includes that folder means following the GPL; without the folder, img2cad is MIT only. See its [NOTICE](scripts/jewelcraft_gems/NOTICE.md).
