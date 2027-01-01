@@ -19,7 +19,7 @@ look at the pictures. Shoulders, grooves, openings and anything else stay number
 --name. Those entries say `"named_by": "reader"`. The cut of a stone is not decided here: facets are hidden in
 reflections, so look at the crop.
 
-It needs OpenCV: pip install "img2cad[analyze]". Nothing is uploaded.
+It needs OpenCV: pip install opencv-python-headless. Nothing is uploaded.
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ def need_cv2():
     try:
         import cv2
     except ImportError:
-        raise SystemExit('error: image analysis needs OpenCV: pip install "img2cad[analyze]"')
+        raise SystemExit('error: image analysis needs OpenCV: pip install opencv-python-headless')
     cv2.setRNGSeed(1)
     return cv2
 
@@ -278,6 +278,25 @@ def ellipses(lines: list[np.ndarray], scale: float, tolerance: float = 2.0) -> l
 
 # -- jewelry elements ---------------------------------------------------------------------------------
 
+def metal_colour(values: np.ndarray) -> np.ndarray:
+    """The metal's colour (a, b): the commonest one, or gold's when a good part of the piece is gold.
+
+    Pave, a soft shadow and highlights are all grey, and together they can outnumber the gold they sit on.
+    """
+    def commonest(some: np.ndarray) -> np.ndarray:
+        bins = np.round(some / 6).astype(int)
+        kinds, counts = np.unique(bins, axis=0, return_counts=True)
+        return np.median(some[np.abs(bins - kinds[counts.argmax()]).max(axis=1) <= 1], axis=0)
+
+    first = commonest(values)
+    if np.linalg.norm(first) < 8:
+        turn = np.degrees(np.arctan2(values[:, 1], values[:, 0]))
+        gold = (np.linalg.norm(values, axis=1) > 12) & (turn > 15) & (turn < 100)  # rose to yellow
+        if gold.mean() > 0.25:
+            return commonest(values[gold])
+    return first
+
+
 def find_stones(image, edges, metal_ab, backdrop_ab, subject, scale) -> list[dict]:
     """Areas that are not metal coloured and are either strongly coloured or full of facet edges."""
     from scipy import ndimage
@@ -501,10 +520,7 @@ def analyze(image: np.ndarray) -> dict:
         region = parts == number
         if region.sum() > 0.004 * scale * scale and np.linalg.norm(np.median(lab[region], axis=0) - behind) < 14 and np.percentile(np.linalg.norm(lab[region] - behind, axis=1), 90) < 24:
             holes |= region
-    values = ab[subject & ~holes]
-    bins = np.round(values / 6).astype(int)
-    kinds, counts = np.unique(bins, axis=0, return_counts=True)
-    metal_ab = np.median(values[np.abs(bins - kinds[counts.argmax()]).max(axis=1) <= 1], axis=0)
+    metal_ab = metal_colour(ab[subject & ~holes])
     backdrop_ab = behind[1:] - 128
     stones = find_stones(image, strong, metal_ab, backdrop_ab, subject, scale)
     for stone in stones:

@@ -20,7 +20,7 @@ HAS_CV2 = importlib.util.find_spec("cv2") is not None and importlib.util.find_sp
 GOLD, SHADE = (90, 180, 225), (60, 135, 180)  # BGR
 
 
-@unittest.skipUnless(HAS_CV2, 'needs OpenCV: pip install "img2cad[analyze]"')
+@unittest.skipUnless(HAS_CV2, 'needs OpenCV: pip install opencv-python-headless')
 class AnalyzeTests(unittest.TestCase):
     @staticmethod
     def ring(stone: str) -> np.ndarray:

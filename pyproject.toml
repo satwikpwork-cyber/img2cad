@@ -18,12 +18,14 @@ dependencies = [
     "numpy>=1.26",
     "scipy>=1.11",
     "pillow>=10",
+    # Detection and segmentation, the workflow's first step.
+    "opencv-python-headless>=4.8",
 ]
 
 [project.optional-dependencies]
 # Blender as a Python module for `img2cad render` (each wheel fits one Python version; a Blender program works too).
 render = ["bpy>=4.2"]
-# OpenCV for `img2cad analyze` (contours, curves and jewelry elements in a photo).
+# Kept so that older install commands still work: OpenCV is a normal dependency now.
 analyze = ["opencv-python-headless>=4.8"]
 # openNURBS for `img2cad rhino` (.3dm files with real NURBS solids).
 rhino = ["rhino3dm>=9"]

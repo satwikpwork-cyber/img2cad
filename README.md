@@ -101,8 +101,9 @@ python3 -m venv .venv-cad && .venv-cad/bin/pip install -r requirements-cad.lock 
 
 | Command | What it does |
 |---|---|
-| `workflow` | staged, resumable image → CAD workflow (`init`, `observations`, `plan`, `run`, `review`, `new-revision`, `promote`, `status`) |
+| `workflow` | staged, resumable image → CAD workflow (`init` with detection, `detection`, `observations`, `plan`, `run`, `review`, `new-revision`, `promote`, `status`) |
 | `build model.py out/` | STEP + GLB/STL/3MF, checks, previews, comparison and registered overlay |
+| `detect photo.png --out parts/` | first step of every image, run by `workflow init`: finds the object and its parts (each stone, claw, finger hole, colour area) and cuts them out as masks; correct them with `--correct` |
 | `camera camera.json` | fit the photo's camera to known circles/points; refuses poor fits |
 | `mask photo.png mask.png` | subject mask from polygons, ellipses, colour seeds, `--auto` (busy backgrounds) or `--sam` |
 | `hull views.json` | blockout from 2+ silhouettes (front/right/top or photos at any angle), hollows cut from declared openings |
@@ -116,10 +117,11 @@ python3 -m venv .venv-cad && .venv-cad/bin/pip install -r requirements-cad.lock 
 | `send x.gcode --printer octoprint --host …` | upload to OctoPrint, PrusaLink, Moonraker (Klipper) or Bambu LAN; `--start` prints |
 | `dfm model.step --process cnc\|sheet` | CNC (3, 3+2, 5-axis): setups with tool access, corners, radii, holes, threads · sheet: thickness, bends, flat pattern DXF (any bend axes, holes included) |
 | `parts make screw --size M3 --length 12` | ISO screws (real threads with `--threads`), nuts, washers, bearings, spur/helical gears, GT2 pulleys, MGN rails, servos, NEMA 17, 2020 extrusion |
-| `analyze ring.png --out seen/` | read a jewelry photo before modelling: contours, curves, and the stones, claws, bezel, finger hole and engraving they form, drawn on the photo; `--model model.py` then measures how far the CAD lies from them (needs OpenCV: `pip install "img2cad[analyze]"`) |
+| `analyze ring.png --out seen/` | read a jewelry photo before modelling: contours, curves, and the stones, claws, bezel, finger hole and engraving they form, drawn on the photo; `--model model.py` then measures how far the CAD lies from them |
 | `jewelry gem --cut oval --length 8 --stone emerald` | faceted stones as B-rep (11 cuts), plus bands, cathedral shoulders, claws, bezels, halos and engraving to import in `model.py` |
 | `fit model.py --targets seen.json --params "CLAW_*" --photo ring.png --out fitted.py` | fits the model's parameters to the photo element by element (each stone, claw, bar, band edge) and reports the distance of each in pixels |
 | `castcheck ring.step --bore 16.5` | can it be cast and set: watertight, one casting, stones held and clear of the metal, stone spacing, thinnest metal, shank |
+| `prongcheck ring.step` | are the prongs made the way a jeweller makes them: number, spacing, contact, cover, height, width, seat, points protected; `--photo --evidence` lets a clear photo overrule a rule |
 | `rhino ring.step --out ring.3dm` | Rhino / MatrixGold file with trimmed NURBS solids (not a mesh), each checked with openNURBS (needs rhino3dm: `pip install "img2cad[rhino]"`) |
 | `render model.py --reference photo.png --out x.png` | realistic picture: polished metal, refracting stones, studio light, from the photo's own camera beside the photo (needs Blender: `pip install "img2cad[render]"`) |
 | `urdf model.step --out robot/` | URDF, SDF or MuJoCo MJCF; revolute and prismatic joints guessed with limits, axis-aligned frames, hull collisions, a material per part, exact inertia |

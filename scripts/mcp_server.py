@@ -29,14 +29,14 @@ sys.path.insert(0, str(SCRIPTS))
 
 PROTOCOL_VERSION = "2025-06-18"
 # `send` is left out on purpose: starting a physical print stays a shell command the user sees.
-RUNNABLE = ("workflow", "build", "camera", "hull", "mask", "params", "trace", "inspect", "export", "review", "drawing", "printcheck", "dfm", "slice", "parts", "analyze", "jewelry", "fit", "castcheck", "rhino", "render", "urdf", "doctor", "version")
+RUNNABLE = ("workflow", "build", "detect", "camera", "hull", "mask", "params", "trace", "inspect", "export", "review", "drawing", "printcheck", "dfm", "slice", "parts", "analyze", "jewelry", "fit", "castcheck", "prongcheck", "rhino", "render", "urdf", "doctor", "version")
 MAX_OUTPUT = 60_000
 
 TOOLS = [
     {
         "name": "img2cad_run",
         "description": "Run an img2cad CLI subcommand, exactly as `img2cad <command> <args...>` in a shell. "
-                       "Use `workflow` for the staged image->CAD workflow (init, observations, plan, preview, "
+                       "Use `workflow` for the staged image->CAD workflow (init, detection, observations, plan, preview, "
                        "source-review, run, review, new-revision, promote, status). Pass `--help` to see options. "
                        "Read skills/img2cad/SKILL.md for the order of stages.",
         "inputSchema": {

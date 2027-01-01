@@ -26,6 +26,7 @@ narwhals==2.27.1
 numpy==2.5.4
 ocp_gordon==0.3.1
 ocpsvg==0.7.0
+opencv-python-headless==5.1.0.95
 packaging==26.3
 parso==0.8.7
 pexpect==4.9.0

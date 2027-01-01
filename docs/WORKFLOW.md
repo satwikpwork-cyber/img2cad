@@ -13,6 +13,7 @@ Use `img2cad workflow` (`scripts/agent_workflow.py`) for the ordinary image-led 
 ```sh
 img2cad workflow init /path/to/work --reference /path/to/image.png --target-type visual_approximation
 img2cad workflow status /path/to/work
+img2cad workflow detection /path/to/work --accept --note "1 stone, 4 claws: as in the photo"   # or --correct FILE, --skip REASON
 img2cad workflow observations /path/to/work --file /path/to/observations.json
 img2cad workflow plan /path/to/work --file /path/to/plan.json
 img2cad workflow preview /path/to/work --model /path/to/draft.py   # iterate freely; no stage changes
@@ -22,6 +23,10 @@ img2cad workflow run /path/to/work
 img2cad workflow review /path/to/work --notes /path/to/review.json
 img2cad workflow promote /path/to/work --name short-slug --technique "what it demonstrates"
 ```
+
+`init` first detects and segments the image: it writes `detection/parts.json`, `parts.png` (look at this one), `labels.png` and `outline_mask.png` into the revision. `observations` is refused until the parts are confirmed, corrected or skipped with a reason (`init --skip-detection REASON` skips it from the start). The confirmed outline is the default `--reference-mask` of `preview` and `run`; `--reference-mask none` turns that off.
+
+When the part labels name both a metal and a stone, `preview` and `run` also check the prongs (`img2cad prongcheck`), and `review` refuses `acceptable` while the check fails. A clear reference photo that shows otherwise overrules a rule: write what it shows in a JSON file and pass it with `--prong-evidence FILE`, or later with `img2cad workflow prongs /path/to/work --evidence FILE`. The tool measures whether that part of the photo is large and sharp enough, and refuses it if not. Overruled rules stay in the report.
 
 `run` uses `--cad-python`, else `$IMG2CAD_CAD_PYTHON`, else the clone's `.venv-cad/bin/python`, else the interpreter running `img2cad`.
 

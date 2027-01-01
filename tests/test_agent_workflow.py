@@ -21,7 +21,7 @@ class AgentWorkflowTests(unittest.TestCase):
         self.reference = self.root / "reference.png"
         self.reference.write_bytes(b"reference-image")
         self.workflow = self.root / "workflow"
-        agent_workflow.create(argparse.Namespace(workflow=self.workflow, reference=self.reference, target_type="visual_approximation"))
+        agent_workflow.create(argparse.Namespace(workflow=self.workflow, reference=self.reference, target_type="visual_approximation", skip_detection="the reference is not a real image"))
 
     def tearDown(self) -> None:
         self.temp.cleanup()
