@@ -21,8 +21,9 @@ import sys
 SCRIPTS = Path(__file__).resolve().parent
 
 COMMANDS = {
-    "workflow": ("agent_workflow.py", "staged, resumable image -> CAD workflow (init, observations, plan, preview, source-review, run, review, new-revision, promote, status)"),
+    "workflow": ("agent_workflow.py", "staged, resumable image -> CAD workflow (init, detection, observations, plan, preview, source-review, run, review, new-revision, promote, status)"),
     "build": ("run_agent_cad.py", "build one model.py: STEP + GLB/STL/3MF, checks, previews, comparison and registered overlay"),
+    "detect": ("detect_parts.py", "first step: find the object and its parts (each stone, claw, colour area) in an image and cut them out as masks"),
     "camera": ("camera_fit.py", "fit the photo's camera (IMAGE_FRAME) to known circles/points; refuses when the fit is poor or under-constrained"),
     "hull": ("visual_hull.py", "starting body from 2+ silhouettes (front/right/top or photos at any angle with fitted cameras), intersected"),
     "mask": ("make_mask.py", "make a subject mask from polygons, ellipses and colour seeds"),
@@ -43,6 +44,7 @@ COMMANDS = {
     "jewelry": ("jewelry.py", "faceted stones as STEP and the names of cuts, stones and metals; bands, claws, bezels and halos to import in model.py"),
     "fit": ("fit_photo.py", "fit a model's parameters to a photo element by element (each stone, claw, bar, edge) and report how far each still is"),
     "castcheck": ("castcheck.py", "can this jewelry be cast and set: watertight, one casting, stones held and clear of metal, thinnest metal, shank"),
+    "prongcheck": ("prongcheck.py", "are the prongs made the way a jeweller makes them: count, spacing, contact, cover, height, width, seat, points; a clear photo may overrule"),
     "rhino": ("rhino_export.py", "Rhino file (.3dm) with trimmed NURBS solids, not a mesh, from a STEP or model.py; needs rhino3dm"),
     "render": ("render.py", "realistic picture of a model (polished metal, refracting stones, studio light), from the photo's camera or any view; needs Blender"),
     "urdf": ("urdf_export.py", "robot description (URDF, SDF or MuJoCo MJCF + meshes) from a coloured STEP assembly, with joints and exact inertia"),

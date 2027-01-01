@@ -166,7 +166,7 @@ It fits orthographic and perspective cameras and keeps perspective only when it 
 
 ![Stones and a halo head built with jewelry.py and drawn by img2cad render](../../docs/jewelry.png)
 
-**Read the photo first.** `img2cad analyze ring.png --out seen/` finds the outline, stones, claws or bezel, finger hole and engraving, and numbers every other curve. Then:
+**Read the photo first.** `img2cad workflow init` has already found the stones, claws and finger hole (`detection/parts.png`; correct it before you go on). `img2cad analyze ring.png --out seen/` finds the outline, stones, claws or bezel, finger hole and engraving, and numbers every other curve. Then:
 
 1. Look at `elements.png` and the crops. The rules can miss or misname things; correct them from what you see. Name the curves you need from `curves.png` (`--name "C54=opening, lower edge"`).
 2. Fit the camera and sizes to those pixels (`img2cad camera`, or least squares on the points in `features.json`). A round rim, both edges of the bore and the stone together pin it down.
@@ -192,6 +192,8 @@ def build_model():
 - **Settings:** `claw_head` (basket, or bent `u` wires), `bezel`, `halo`. **Bands:** `band` (d, court, flat; width and thickness can be functions of the angle, see `between`), `cathedral_band` (shoulders with an opening). `engraving` returns letters to cut.
 - **Claws from the stone:** `prong(stone, azimuth, ...)` lays one claw on the stone's real facets; use it when the photo shows single claws of different lengths. Then cut the seats with `set_stone`.
 - **Fit each element, not only the outline:** write `landmarks()` beside `build_model()`, put what you see in `targets.json`, and run `img2cad fit` (`--help` shows both). An outline can match while every claw is in the wrong place. Report the mean per element, and what the photo hides. Then render, compare, correct a target or the shape, and fit again.
+- **Prongs:** `img2cad prongcheck ring.step` checks every stone: three prongs or more, no open side over 200°, prongs touching the stone and covering 33 to 50 % of the way from girdle to table, at least 0.45 mm wide, metal under the girdle, sharp points covered (put a claw on each point of a pear, marquise, princess or trillion). The workflow runs it by itself and blocks `acceptable` while it fails. So model the prongs properly, also where the photo is unclear.
+  **A good photo wins.** If the reference clearly shows something else (two prongs, a bare point), follow the photo and write down what it shows: `{"stones": [{"stone": "sapphire, pear", "box": [142, 75, 202, 148], "prongs": 2, "shows": {"points_protected": "the point is bare"}}]}`, passed as `--prong-evidence`. `box` is the stone in photo pixels; the tool refuses a part of the photo that is too small or blurred to show a prong. Never write evidence you cannot see: a claw hidden by glare is unknown, not absent. Tell the user which rules the photo overruled, because a picture does not prove the stone is held.
 - **Casting:** `img2cad castcheck ring.step --bore 16.5`. Photos often show metal too thin to cast at the assumed size: keep one version that matches the photo and a second, thickened one, and say what changed. The limits are common ones, not the caster's.
 - **Rhino / MatrixGold:** `img2cad rhino ring.step --out ring.3dm` gives NURBS solids.
 - **Scale:** a photo has none. Ask for the ring size or one measured length; otherwise say the bore is assumed.

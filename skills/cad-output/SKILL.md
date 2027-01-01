@@ -43,6 +43,7 @@ The viewer shows STEP, GLB, STL and 3MF with part colours. Use the standard view
 ```sh
 img2cad rhino model.step --out model.3dm         # trimmed NURBS solids for Rhino / MatrixGold; needs pip install "img2cad[rhino]"
 img2cad castcheck ring.step --bore 16.5          # exit code 1 when a check fails; limits are options (--help)
+img2cad prongcheck ring.step                     # prongs of every stone: count, spacing, contact, cover, height, width, seat, points
 ```
 
 `castcheck` reads which part is metal or stone from the labels. Report its warnings, and that its limits are common published ones: the caster's own come first.

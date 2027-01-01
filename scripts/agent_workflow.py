@@ -26,7 +26,7 @@ SCRIPTS = Path(__file__).resolve().parent
 ROOT = SCRIPTS.parent
 STATE_NAME = "workflow.json"
 RUN_ARTIFACTS = ("model_source", "step", "preview", "reference", "comparison", "silhouette_overlay", "reference_mask", "registered_overlay", "glb", "stl", "3mf")
-STAGES = ("observations", "plan", "source_review", "geometry", "dimensions", "visual_review")
+STAGES = ("detection", "observations", "plan", "source_review", "geometry", "dimensions", "visual_review")
 PASS_NAMES = ("blockout", "form", "detail", "colour")
 SIZE_SOURCES = ("measured", "known", "estimated")
 DETAIL_HANDLING = ("modelled", "painted", "omitted")
@@ -66,6 +66,8 @@ def stage_next_step(revision: dict[str, Any], name: str) -> str:
     stages = revision["stages"]
     status = stages[name]["status"]
     target_type = revision.get("target_type", "visual_approximation")
+    if name == "detection":
+        return "look at detection/parts.png, then confirm or correct the parts" if status in ("pending", "detected") else "record image observations"
     if name == "observations":
         return "record image evidence: observed / inferred / unknown" if status != "recorded" else "record the geometry plan"
     if name == "plan":
@@ -126,8 +128,21 @@ def invalidate_downstream(stages: dict[str, Any]) -> None:
         stages[name] = {"status": "pending", "inputs": {}, "outputs": {}}
 
 
+def detection_open(stages: dict[str, Any]) -> bool:
+    """Parts still to be confirmed. Workflows from before this stage do not have it."""
+    return stages.get("detection", {"status": "confirmed"})["status"] not in ("confirmed", "skipped")
+
+
+def prongs_open(revision: dict[str, Any]) -> bool:
+    """A prong check that failed or could not run. Revisions from before this check do not have it."""
+    return revision.get("prongs", {"status": "pass"})["status"] in ("fail", "not_checked")
+
+
 def next_action(revision: dict[str, Any]) -> str:
     stages = revision["stages"]
+    if stages["observations"]["status"] != "recorded" and detection_open(stages):
+        return f"look at {revision['directory']}/detection/parts.png, then `detection --accept --note ...` or `detection --correct FILE`" if stages["detection"]["status"] == "detected" \
+            else "detection found nothing usable: give the parts with `detection --correct FILE`, or `detection --skip REASON`"
     if stages["observations"]["status"] != "recorded":
         return "record image observations (separate observed, inferred, and unknown evidence)"
     if stages["plan"]["status"] != "recorded":
@@ -149,6 +164,8 @@ def next_action(revision: dict[str, Any]) -> str:
         return "start a new revision; preserve this run and change the model"
     if stages["visual_review"]["status"] == "blocked":
         return "supply the missing view/dimension evidence, then start a new revision"
+    if prongs_open(revision) and stages["visual_review"]["status"] != "acceptable":
+        return "the prong check is open: record a revise review and correct the prongs, or, only if a clear photo shows them so, `prongs --evidence FILE`"
     if stages["visual_review"]["status"] != "acceptable":
         return "inspect comparison.png and record acceptable, revise, or blocked review notes"
     return "agent visual review is acceptable; human acceptance remains separate"
@@ -187,8 +204,88 @@ def create(args: argparse.Namespace) -> None:
                        "stages": {name: {"status": "pending", "inputs": {}, "outputs": {}} for name in STAGES}}],
         "human_acceptance": "not_verified",
     }
+    reason = str(getattr(args, "skip_detection", None) or "").strip()
+    found: dict[str, Any] = {"skipped": reason}
+    if reason:
+        active(state)["stages"]["detection"] = stage_record("skipped", {"reference": state["reference"]["sha256"]}, {}, reason=reason)
+    else:
+        found = run_detection(root, state, getattr(args, "kind", "auto"))
     save_state(root, state)
-    print(json.dumps({"workflow": str(root), "revision": "r001", "next": next_action(active(state))}, indent=2))
+    print(json.dumps({"workflow": str(root), "revision": "r001", "detection": found, "next": next_action(active(state))}, indent=2))
+
+
+def run_detection(root: Path, state: dict[str, Any], kind: str | None = None, changes: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Detect and segment the parts in the reference, apply the reader's changes, and store them in the revision."""
+    revision = active(state)
+    stage = revision["stages"].get("detection", {})
+    kind = kind or stage.get("kind", "auto")
+    folder = root / revision["directory"] / "detection"
+    try:
+        import detect_parts as finder
+
+        image = finder.read_image(root / state["reference"]["path"])
+        try:
+            found = finder.detect(image, kind)
+        except Exception as error:  # noqa: BLE001 - a photo the rules cannot read must not stop the work
+            if not (changes or {}).get("add"):
+                raise
+            import numpy as np
+
+            found = {"kind": "object" if kind == "auto" else kind, "parts": [], "subject": np.zeros(image.shape[:2], bool), "notes": [f"rules failed: {error}"]}
+        if changes is not None:
+            found = finder.correct(found, changes)
+        report = finder.write(image, found, folder, Path(state["reference"]["path"]).name, bool(changes))
+    except Exception as error:  # noqa: BLE001
+        if changes is not None:
+            raise ValueError(f"detection: {error}") from error
+        revision["stages"]["detection"] = {"status": "pending", "inputs": {}, "outputs": {}, "kind": kind, "error": f"{type(error).__name__}: {error}"}
+        return {"error": f"{type(error).__name__}: {error}"}
+    outputs = {"parts": sha256(folder / "parts.json"), "outline_mask": sha256(folder / "outline_mask.png")}
+    revision["stages"]["detection"] = stage_record("detected", {"reference": state["reference"]["sha256"]}, outputs, path="detection/parts.json", kind=report["kind"], counts=report["counts"])
+    return {"kind": report["kind"], "counts": report["counts"], "notes": report["notes"], "look_at": str(folder / "parts.png")}
+
+
+def record_detection(args: argparse.Namespace) -> None:
+    """Confirm, correct or skip the detected parts. The rules misname things, so someone has to look."""
+    root = args.workflow.expanduser().resolve()
+    state = load_state(root)
+    revision = active(state)
+    stages = revision["stages"]
+    if stages["observations"]["status"] == "recorded" and not stages["observations"].get("inherited_from"):
+        raise ValueError("observations already build on these parts; start a new revision to change them")
+    if args.skip is not None:
+        if not args.skip.strip():
+            raise ValueError("--skip needs a reason")
+        stages["detection"] = stage_record("skipped", {"reference": state["reference"]["sha256"]}, {}, reason=args.skip.strip())
+    elif args.accept:
+        if stages.get("detection", {}).get("status") != "detected":
+            raise ValueError("there are no detected parts to accept; use --correct or --skip")
+        if not (args.note or "").strip():
+            raise ValueError("--accept needs --note: what you compared in parts.png (count the stones and claws)")
+        recorded_stage_file(root, state, revision, "detection", "parts")
+        stages["detection"].update(status="confirmed", note=args.note.strip())
+    else:
+        changes = read_json(args.correct) if args.correct else None
+        found = run_detection(root, state, args.kind, changes)
+        if changes is None:  # only --kind: look again before accepting
+            save_state(root, state)
+            print(json.dumps({"detection": stages["detection"]["status"], **found, "next": next_action(revision)}, indent=2))
+            return
+        stages["detection"].update(status="confirmed", note=(args.note or changes.get("note") or "corrected by the reader").strip())
+    save_state(root, state)
+    print(json.dumps({"detection": stages["detection"]["status"], "counts": stages["detection"].get("counts"), "next": next_action(revision)}, indent=2))
+
+
+def detected_mask(root: Path, state: dict[str, Any], revision: dict[str, Any]) -> Path | None:
+    """The confirmed outline, used as the reference mask when none is given."""
+    stage = revision["stages"].get("detection", {})
+    if stage.get("status") != "confirmed":
+        return None
+    parts, _ = recorded_stage_file(root, state, revision, "detection", "parts")
+    mask = parts.with_name("outline_mask.png")
+    if not mask.is_file() or sha256(mask) != stage["outputs"].get("outline_mask"):
+        raise ValueError("stale or missing detection stage artifact: outline_mask.png")
+    return mask
 
 
 def record_observations(args: argparse.Namespace) -> None:
@@ -198,6 +295,8 @@ def record_observations(args: argparse.Namespace) -> None:
     observation_stage = revision["stages"]["observations"]
     if observation_stage["status"] != "pending" and not observation_stage.get("inherited_from"):
         raise ValueError("observations are immutable within a revision; preserve history and create a new revision")
+    if detection_open(revision["stages"]):
+        raise ValueError(f"detection comes first: {next_action(revision)}")
     source = args.file.expanduser().resolve()
     data = read_json(source)
     for key in ("observed", "inferred", "unknowns"):
@@ -500,6 +599,75 @@ def source_review(args: argparse.Namespace) -> None:
     print(json.dumps({"source_review": "passed", "model_sha256": sha256(local), "next": next_action(revision)}, indent=2))
 
 
+def has_set_stones(inspection: dict[str, Any]) -> bool:
+    """The part labels name both a stone and a metal: this is jewelry, so its prongs are checked."""
+    from jewelry_materials import find_material
+
+    kinds = {(find_material(str(part.get("label") or "")) or ("",))[0] for part in inspection.get("parts") or []}
+    return {"metal", "gem"} <= kinds
+
+
+def prong_evidence(path: Path | None) -> Path | None:
+    """What a clear photo shows about the prongs, checked before any CAD runs."""
+    if path is None:
+        return None
+    from prongcheck import read_evidence
+
+    path = path.expanduser().resolve()
+    read_evidence(read_json(path))
+    return path
+
+
+def check_prongs(root: Path, state: dict[str, Any], step: Path, cad_python: str | None, evidence: Path | None, report_path: Path) -> dict[str, Any]:
+    """Run prongcheck in the CAD interpreter. The photo is always the pinned reference."""
+    command = [str(resolve_cad_python(cad_python)), "-B", str(SCRIPTS / "prongcheck.py"), str(step), "--out", str(report_path)]
+    if evidence:
+        command += ["--photo", str(root / state["reference"]["path"]), "--evidence", str(evidence)]
+    report_path.unlink(missing_ok=True)
+    result = subprocess.run(command, cwd=SCRIPTS.parent, text=True, capture_output=True, check=False)
+    if result.returncode not in (0, 1) or not report_path.is_file():
+        return {"status": "not_checked", "error": (result.stderr or result.stdout).strip()[-800:]}
+    report = read_json(report_path)
+    return {"status": report["status"], "stones": report["stones"], "checks": [line for line in report.get("summary", []) if line["status"] != "pass"],
+            "notes": report.get("notes", []), "report": str(report_path)}
+
+
+def record_prongs(root: Path, state: dict[str, Any], revision: dict[str, Any], cad_python: str | None, evidence: Path | None) -> dict[str, Any]:
+    """Check the prongs of this revision's STEP and bind the result to it."""
+    folder = root / revision["directory"]
+    cad_dir = root / revision["stages"]["geometry"]["run_directory"]
+    step = cad_dir / read_json(cad_dir / "run_report.json")["step"]["path"]
+    if sha256(step) != revision["stages"]["geometry"]["outputs"]["step"]:
+        raise ValueError("stale geometry artifact hash: step")
+    record: dict[str, Any] = {"step": sha256(step)}
+    if evidence:
+        kept = folder / "prong_evidence.json"
+        if evidence != kept:
+            shutil.copyfile(evidence, kept)
+        evidence, record["evidence"] = kept, sha256(kept)
+    found = check_prongs(root, state, step, cad_python, evidence, folder / "prongs.json")
+    if (folder / "prongs.json").is_file():
+        record["report"] = sha256(folder / "prongs.json")
+    revision["prongs"] = {**{key: found[key] for key in ("status", "stones", "checks", "notes", "error") if key in found}, **record}
+    return found
+
+
+def recheck_prongs(args: argparse.Namespace) -> None:
+    """Check the prongs again, for example with what a clear photo shows, without spending a revision."""
+    root = args.workflow.expanduser().resolve()
+    state = load_state(root)
+    revision = active(state)
+    if revision["stages"]["geometry"]["status"] != "passed":
+        raise ValueError("the prong check needs a passed geometry run")
+    if revision["stages"]["visual_review"]["status"] != "pending":
+        raise ValueError("this revision is already reviewed; start a new revision")
+    if sha256(root / state["reference"]["path"]) != state["reference"]["sha256"]:
+        raise ValueError("pinned reference image changed")
+    found = record_prongs(root, state, revision, args.cad_python, prong_evidence(args.evidence))
+    save_state(root, state)
+    print(json.dumps({"prongs": found, "next": next_action(revision)}, indent=2))
+
+
 def run_geometry(args: argparse.Namespace) -> None:
     root = args.workflow.expanduser().resolve()
     state = load_state(root)
@@ -519,6 +687,7 @@ def run_geometry(args: argparse.Namespace) -> None:
     if sha256(root / state["reference"]["path"]) != state["reference"]["sha256"]:
         raise ValueError("reference image changed after workflow initialization")
     cad_dir = revision_dir / "cad"
+    evidence = prong_evidence(getattr(args, "prong_evidence", None))
     command = runner_command(root, state, plan, model, cad_dir, args, stages["source_review"].get("source_policy") == "strict")
     result = subprocess.run(command, cwd=SCRIPTS.parent, text=True, capture_output=True, check=False)
     if result.returncode == 2:
@@ -547,7 +716,14 @@ def run_geometry(args: argparse.Namespace) -> None:
     stages["dimensions"] = stage_record("passed" if dimension_applicable and dimensions_passed else "not_applicable" if not dimension_applicable else "failed", {"model_source": artifacts["model_source"], "plan": plan_hash}, {"run_report": sha256(report_path)}, checks=checks, status_scope="declared_bounds_volume_cylindrical_and_planar_features" if dimension_applicable else "not_applicable")
     stages["visual_review"] = {"status": "pending", "inputs": {}, "outputs": {}}
     save_state(root, state)
-    print(json.dumps({"geometry": "passed", "status_scope": "geometry_and_step_only", **run_summary(cad_dir, report),
+    prongs: dict[str, Any] = {}
+    if has_set_stones(report["inspection"]):
+        revision["prongs"] = {"status": "not_checked"}
+        prongs = {"prongs": record_prongs(root, state, revision, args.cad_python, evidence)}
+        save_state(root, state)
+    elif evidence:
+        prongs = {"prongs": "evidence not used: no part labels name both a metal and a stone"}
+    print(json.dumps({"geometry": "passed", "status_scope": "geometry_and_step_only", **run_summary(cad_dir, report), **prongs,
                       "dimension_checks": checks if dimension_applicable else "not_applicable", "next": next_action(revision)}, indent=2))
 
 
@@ -577,7 +753,12 @@ def runner_command(root: Path, state: dict[str, Any], plan: dict[str, Any], mode
     if args.reference_view:
         view = parse_view(args.reference_view)
         command.append("--reference-view=" + ",".join(repr(value) for value in view))
-    if args.reference_mask and str(args.reference_mask) == "auto":
+    outline = None if args.reference_mask else detected_mask(root, state, active(state))
+    if str(args.reference_mask) == "none":
+        pass  # score against the automatic outline, as before the detection step
+    elif outline:
+        command.extend(["--reference-mask", str(outline)])
+    elif args.reference_mask and str(args.reference_mask) == "auto":
         command.extend(["--reference-mask", "auto"])  # the runner builds the mask from the reference (make_mask --auto)
     elif args.reference_mask:
         mask = args.reference_mask.expanduser().resolve()
@@ -627,6 +808,7 @@ def preview(args: argparse.Namespace) -> None:
     if not model.is_file() or model.is_symlink():
         raise ValueError("model source must be an existing regular, non-symlink file")
     parse_model_source(model.read_text(encoding="utf-8"), str(model), args.strict_source)
+    evidence = prong_evidence(getattr(args, "prong_evidence", None))
     previews = root / "previews"
     previews.mkdir(exist_ok=True)
     number = len([path for path in previews.iterdir() if path.is_dir()]) + 1
@@ -643,7 +825,8 @@ def preview(args: argparse.Namespace) -> None:
     if stage:
         (out_dir / "stage.json").write_text(json.dumps({"stage": stage, "revision": revision["id"]}) + "\n", encoding="utf-8")
     checks = [check_constraint(constraint, report["inspection"]) for constraint in plan.get("constraints", [])]
-    print(json.dumps({"preview": "built", **({"stage": stage, "next": f"inspect it, then pass-review --preview {out_dir.name}"} if stage else {}), "evidence": "scratch only; no workflow stage changed", "directory": str(out_dir), **run_summary(out_dir, report),
+    prongs = {"prongs": check_prongs(root, state, out_dir / report["step"]["path"], args.cad_python, evidence, out_dir / "prongs.json")} if has_set_stones(report["inspection"]) else {}
+    print(json.dumps({"preview": "built", **({"stage": stage, "next": f"inspect it, then pass-review --preview {out_dir.name}"} if stage else {}), "evidence": "scratch only; no workflow stage changed", "directory": str(out_dir), **run_summary(out_dir, report), **prongs,
                       "dimension_checks": checks or "none declared"}, indent=2))
 
 
@@ -725,6 +908,12 @@ def review(args: argparse.Namespace) -> None:
     notes = read_json(notes_path)
     if notes.get("verdict") == "blocked" and not notes.get("next_changes"):
         raise ValueError("blocked review must identify missing evidence/view/dimensions in next_changes")
+    prongs = revision.get("prongs")
+    if prongs and prongs.get("step", stages["geometry"]["outputs"].get("step")) != stages["geometry"]["outputs"].get("step"):
+        raise ValueError("the prong check belongs to another STEP file; run `prongs` again")
+    if notes.get("verdict") == "acceptable" and prongs_open(revision):
+        why = "; ".join(f"{line['check']}: {line['detail']}" for line in prongs.get("checks", []) if line["status"] == "fail") or prongs.get("error", "it did not run")
+        raise ValueError(f"the prong check is {prongs['status']} ({why}). Correct the prongs in a new revision, or, only if a clear photo shows them so, run `prongs --evidence FILE`")
     review_path = record_visual_review(cad_dir, notes_path)
     verdict = notes["verdict"]
     stages["visual_review"] = stage_record(verdict, {"run_report": sha256(cad_dir / "run_report.json"), "model_source": stages["geometry"]["outputs"]["model_source"], "preview": stages["geometry"]["outputs"]["preview"], "reference": state["reference"]["sha256"], "notes": sha256(notes_path)}, {"review": sha256(review_path)}, review_path=str(review_path.relative_to(root)), reviewer=notes["reviewer"], human_acceptance="not_verified_by_runner")
@@ -750,10 +939,12 @@ def new_revision(args: argparse.Namespace) -> None:
     directory = f"revisions/{revision_id}"
     (root / directory).mkdir(parents=True, exist_ok=False)
     inherited = {}
-    for name in ("observations", "plan"):
+    for name in ("detection", "observations", "plan"):
+        if name not in previous["stages"]:
+            continue
         prior = previous["stages"][name]
         inherited[name] = {**prior, "inherited_from": prior.get("inherited_from") or previous["id"]}
-    stages = {name: inherited.get(name, {"status": "pending", "inputs": {}, "outputs": {}}) for name in STAGES}
+    stages = {name: inherited.get(name, {"status": "pending", "inputs": {}, "outputs": {}}) for name in STAGES if name in previous["stages"]}
     stages["source_review"] = {"status": "pending", "inputs": {}, "outputs": {}}
     stages["geometry"] = {"status": "pending", "inputs": {}, "outputs": {}}
     stages["dimensions"] = {"status": "pending", "inputs": {}, "outputs": {}}
@@ -839,6 +1030,7 @@ def promote(args: argparse.Namespace) -> None:
         "dimension_checks": stages["dimensions"].get("checks", []) if stages["dimensions"]["status"] == "passed" else stages["dimensions"]["status"],
         "silhouette": report.get("silhouette"),
         "registered": {key: value for key, value in (report.get("registered") or {}).items() if key in ("frame", "subject", "silhouette_iou", "color_regions")} or None,
+        **({"prongs": {key: revision["prongs"][key] for key in ("status", "stones", "checks", "notes") if key in revision["prongs"]}} if "prongs" in revision else {}),
         "visual_review": {"verdict": "acceptable", "reviewer": stages["visual_review"]["reviewer"]},
         "human_acceptance": state["human_acceptance"],
         "file_sha256": {name: sha256(path) for name, path in files.items()},
@@ -854,7 +1046,7 @@ def promote(args: argparse.Namespace) -> None:
 def show(args: argparse.Namespace) -> None:
     state = load_state(args.workflow.expanduser().resolve())
     revision = active(state)
-    print(json.dumps({"workflow_id": state["workflow_id"], "target_type": state["target_type"], "active_revision": revision["id"], "stages": {key: value["status"] for key, value in revision["stages"].items()}, "human_acceptance": state["human_acceptance"], "resume_next": next_action(revision)}, indent=2))
+    print(json.dumps({"workflow_id": state["workflow_id"], "target_type": state["target_type"], "active_revision": revision["id"], "stages": {key: value["status"] for key, value in revision["stages"].items()}, **({"prongs": revision["prongs"]["status"]} if "prongs" in revision else {}), "human_acceptance": state["human_acceptance"], "resume_next": next_action(revision)}, indent=2))
 
 
 def main() -> int:
@@ -864,7 +1056,18 @@ def main() -> int:
     init.add_argument("workflow", type=Path)
     init.add_argument("--reference", type=Path, required=True)
     init.add_argument("--target-type", choices=("visual_approximation", "dimension_constrained"), required=True)
+    init.add_argument("--kind", choices=("auto", "jewelry", "object"), default="auto", help="what the image shows, for the detection that init runs first")
+    init.add_argument("--skip-detection", metavar="REASON", help="do not detect and segment the parts first, and say why")
     init.set_defaults(func=create)
+    parts = commands.add_parser("detection", help="confirm or correct the parts that init detected and segmented")
+    parts.add_argument("workflow", type=Path)
+    choice = parts.add_mutually_exclusive_group()
+    choice.add_argument("--accept", action="store_true", help="the parts in detection/parts.png are right; needs --note")
+    choice.add_argument("--correct", type=Path, help="JSON with remove / rename / add (see `img2cad detect --help`); confirms the result")
+    choice.add_argument("--skip", metavar="REASON", help="go on without parts, and say why")
+    parts.add_argument("--kind", choices=("auto", "jewelry", "object"), help="detect again as this kind of subject")
+    parts.add_argument("--note", help="what you compared")
+    parts.set_defaults(func=record_detection)
     for name, func, help_text in (("observations", record_observations, "record observed/inferred/unknown image evidence"), ("plan", record_plan, "record geometry plan and fidelity target")):
         cmd = commands.add_parser(name, help=help_text)
         cmd.add_argument("workflow", type=Path)
@@ -881,7 +1084,7 @@ def main() -> int:
     run.add_argument("--cad-python", help="interpreter with build123d (default: $IMG2CAD_CAD_PYTHON, ./.venv-cad, or this Python)")
     run.add_argument("--reference-view", help="direction from the model toward the camera as x,y,z, e.g. 1,-1,0.7 or -0.35,-1,0.35")
     run.add_argument("--reference-mask", type=Path, help="PNG mask of the object in the reference image (white = object) for the silhouette score, "
-                     "or `auto` to separate it from a busy background by colour")
+                     "`auto` to separate it from a busy background by colour, or `none` (default: the outline confirmed in the detection step)")
     run.set_defaults(func=run_geometry)
     draft = commands.add_parser("preview", help="build a draft model and render the comparison without spending a revision")
     draft.add_argument("workflow", type=Path)
@@ -889,9 +1092,16 @@ def main() -> int:
     draft.add_argument("--strict-source", action="store_true", help="enforce the allowlist policy for this draft")
     draft.add_argument("--cad-python", help="interpreter with build123d (default: $IMG2CAD_CAD_PYTHON, ./.venv-cad, or this Python)")
     draft.add_argument("--reference-view", help="direction from the model toward the camera as x,y,z")
-    draft.add_argument("--reference-mask", type=Path, help="PNG mask of the object in the reference image (white = object), or `auto`")
+    draft.add_argument("--reference-mask", type=Path, help="PNG mask of the object in the reference image (white = object), `auto` or `none` (default: the confirmed detection outline)")
     draft.add_argument("--stage", choices=PASS_NAMES, help="build this staged pass (blockout, form, detail, colour) of the plan")
     draft.set_defaults(func=preview)
+    for cmd in (run, draft):
+        cmd.add_argument("--prong-evidence", type=Path, help="JSON: what a clear reference photo shows about the prongs (see `img2cad prongcheck --help`)")
+    grip = commands.add_parser("prongs", help="check the prongs of this revision again, for example with what a clear photo shows")
+    grip.add_argument("workflow", type=Path)
+    grip.add_argument("--evidence", type=Path, help="JSON: what a clear reference photo shows about the prongs (see `img2cad prongcheck --help`)")
+    grip.add_argument("--cad-python", help="interpreter with build123d")
+    grip.set_defaults(func=recheck_prongs)
     staged = commands.add_parser("pass-review", help="record pass/revise for one staged pass, bound to its preview")
     staged.add_argument("workflow", type=Path)
     staged.add_argument("--preview", required=True, help="preview directory name, e.g. p003")
